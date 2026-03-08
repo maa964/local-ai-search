@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local AI Search</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col items-center justify-center">
+
+  <div class="w-full max-w-2xl px-6">
+    <h1 class="text-4xl font-bold text-center mb-2 text-indigo-400">Local AI Search</h1>
+    <p class="text-center text-gray-400 mb-10 text-sm">ローカルファイルをAIで自然言語検索</p>
+
+    <!-- Search box -->
+    <form action="/search" method="get">
+      <div class="flex gap-2">
+        <input
+          type="text"
+          name="q"
+          placeholder="Reactの状態管理について書いたメモ"
+          class="flex-1 rounded-xl px-5 py-3 bg-gray-800 border border-gray-600 focus:outline-none focus:border-indigo-500 text-gray-100 placeholder-gray-500"
+          required
+        />
+        <button
+          type="submit"
+          class="bg-indigo-600 hover:bg-indigo-500 px-6 py-3 rounded-xl font-semibold transition"
+        >
+          検索
+        </button>
+      </div>
+    </form>
+
+    <!-- Stats -->
+    <div
+      id="stats"
+      class="mt-8 text-center text-gray-500 text-sm"
+      hx-get="/stats"
+      hx-trigger="load"
+      hx-swap="innerHTML"
+    >
+      読み込み中…
+    </div>
+
+    <!-- Index form -->
+    <details class="mt-10 bg-gray-900 rounded-xl border border-gray-700">
+      <summary class="cursor-pointer px-5 py-3 font-semibold text-gray-300 hover:text-white select-none">
+        ディレクトリをインデックス
+      </summary>
+      <div class="px-5 pb-5 pt-2">
+        <form
+          hx-post="/index"
+          hx-target="#index-result"
+          hx-swap="innerHTML"
+          hx-indicator="#index-spinner"
+        >
+          <div class="flex gap-2">
+            <input
+              type="text"
+              name="directory"
+              placeholder="/home/user/Documents"
+              class="flex-1 rounded-lg px-4 py-2 bg-gray-800 border border-gray-600 focus:outline-none focus:border-indigo-500 text-gray-100 placeholder-gray-500 text-sm"
+              required
+              hx-vals='js:{"directory": document.querySelector("[name=directory]").value}'
+            />
+            <button
+              type="submit"
+              class="bg-green-700 hover:bg-green-600 px-4 py-2 rounded-lg text-sm font-semibold transition"
+            >
+              実行
+            </button>
+          </div>
+          <span id="index-spinner" class="htmx-indicator text-gray-400 text-xs mt-2 block">インデックス中…</span>
+        </form>
+        <div id="index-result" class="mt-3 text-sm text-gray-300"></div>
+      </div>
+    </details>
+
+    <!-- Indexed files -->
+    <details class="mt-4 bg-gray-900 rounded-xl border border-gray-700">
+      <summary class="cursor-pointer px-5 py-3 font-semibold text-gray-300 hover:text-white select-none">
+        インデックス済みファイル一覧
+      </summary>
+      <div
+        class="px-5 pb-5 pt-2 text-sm text-gray-400 max-h-64 overflow-y-auto"
+        hx-get="/files"
+        hx-trigger="intersect once"
+        hx-swap="innerHTML"
+      >
+        読み込み中…
+      </div>
+    </details>
+  </div>
+
+  <script>
+    // Handle /index form correctly — HTMX needs JSON body
+    document.querySelector('[hx-post="/index"]').addEventListener('htmx:configRequest', (e) => {
+      const dir = e.detail.elt.querySelector('[name=directory]').value;
+      e.detail.parameters = {};
+      e.detail.headers['Content-Type'] = 'application/json';
+      e.detail.body = JSON.stringify({ directory: dir });
+    });
+
+    // Render stats
+    document.body.addEventListener('htmx:afterSwap', (e) => {
+      if (e.detail.target.id === 'stats') {
+        try {
+          const d = JSON.parse(e.detail.target.innerText);
+          e.detail.target.innerHTML =
+            `ファイル数: <span class="text-indigo-400">${d.total_files}</span> &nbsp;|&nbsp; ` +
+            `チャンク数: <span class="text-indigo-400">${d.total_chunks}</span> &nbsp;|&nbsp; ` +
+            `ベクトル数: <span class="text-indigo-400">${d.total_vectors}</span>`;
+        } catch (_) {}
+      }
+      if (e.detail.target.id === 'index-result') {
+        try {
+          const d = JSON.parse(e.detail.target.innerText);
+          e.detail.target.innerHTML =
+            `✅ 完了 — インデックス: ${d.indexed} ファイル, エラー: ${d.errors}, 総ベクトル: ${d.total_vectors}`;
+        } catch (_) {}
+      }
+    });
+  </script>
+</body>
+</html>
